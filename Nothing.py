@@ -1,11 +1,17 @@
-import requests, time, datetime, threading
+import requests
+import time
+import datetime
+import threading
+import os  # Thêm thư viện này để đọc Environment
 from flask import Flask
 
 # ==========================================
-# HỆ THỐNG GIÁM SÁT BY HUUTOANLOVEKHANHLINH
+# HỆ THỐNG GIÁM SÁT MẮT THẦN
 # ==========================================
-WEBHOOK_URL = "https://discord.com/api/webhooks/1476834014491967548/NKBuFeoj4_4HFodhrq9YCAopYrl7hDfVq0-HmI2hsMF_SaT3mYBKkSyTsaz5YymFI-0V"
-MY_DISCORD_ID = "1476851246630699129" 
+
+# KHÔNG DÁN LINK TRỰC TIẾP VÀO ĐÂY NỮA
+WEBHOOK_URL = os.getenv("DISCORD_WEBHOOK")
+MY_DISCORD_ID = os.getenv("MY_DISCORD_ID") 
 
 # Cấu hình ID, Tên và Màu sắc riêng biệt
 TARGETS = {
@@ -16,8 +22,22 @@ TARGETS = {
 
 user_status = {uid: {"state": 0, "start_time": time.time(), "processing": False} for uid in TARGETS}
 
+# --- LỆNH RESET CHO RENDER ---
+app = Flask('')
+
+@app.route('/')
+def home(): 
+    return "Hệ thống Mắt Thần đang Online!"
+
+@app.route('/reset')
+def reset_memory():
+    global user_status
+    for uid in user_status:
+        user_status[uid] = {"state": 0, "start_time": time.time(), "processing": False}
+    return "✅ Đã reset toàn bộ trạng thái mục tiêu!"
+
 # ==========================================
-# HÀM TRỢ NĂNG THÔNG MINH
+# HÀM TRỢ NĂNG
 # ==========================================
 def format_duration(seconds):
     seconds = int(seconds)
@@ -35,6 +55,11 @@ def get_avatar(user_id):
     except: return "https://i.imgur.com/vHqY7bE.png"
 
 def send_to_discord(title, desc, color, uid, is_ping=False):
+    # Nếu chưa cài Webhook trên Render, nó sẽ báo lỗi ra Console thay vì làm sập app
+    if not WEBHOOK_URL:
+        print("LỖI: Chưa cấu hình DISCORD_WEBHOOK trên Render!")
+        return
+
     content = f"<@{MY_DISCORD_ID}> 🔔 **MỤC TIÊU VÀO TRẬN!**" if is_ping else ""
     img_url = get_avatar(uid)
     payload = {
@@ -44,7 +69,7 @@ def send_to_discord(title, desc, color, uid, is_ping=False):
             "description": desc,
             "color": color, 
             "thumbnail": {"url": img_url},
-            "footer": {"text": f"System by HuuToanloveKhanhLinh | {datetime.datetime.now().strftime('%H:%M')}"},
+            "footer": {"text": f"Mắt Thần V I N H | {datetime.datetime.now().strftime('%H:%M')}"},
             "timestamp": datetime.datetime.utcnow().isoformat()
         }]
     }
@@ -52,11 +77,10 @@ def send_to_discord(title, desc, color, uid, is_ping=False):
     except: pass
 
 # ==========================================
-# LOGIC GIÁM SÁT SIÊU TỐC (7 GIÂY)
+# LOGIC GIÁM SÁT
 # ==========================================
 def monitor():
     print("--- MONITORING SYSTEM ACTIVE (7S) ---")
-    time.sleep(5)
     while True:
         try:
             r = requests.post("https://presence.roblox.com/v1/presence/users", 
@@ -94,10 +118,9 @@ def monitor():
             for uid in user_status: user_status[uid]["processing"] = False
         time.sleep(7)
 
-app = Flask('')
-@app.route('/')
-def home(): return "System by HuuToanloveKhanhLinh is Online!"
-
 if __name__ == "__main__":
     threading.Thread(target=monitor, daemon=True).start()
-    app.run(host='0.0.0.0', port=10000)
+    # Port 10000 là port mặc định của Render
+    port = int(os.environ.get("PORT", 10000))
+    app.run(host='0.0.0.0', port=port)
+    
