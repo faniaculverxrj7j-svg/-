@@ -1,126 +1,90 @@
-import requests
-import time
-import datetime
-import threading
-import os  # Thêm thư viện này để đọc Environment
+import requests, time, threading, os
+from datetime import datetime, timezone
 from flask import Flask
 
 # ==========================================
-# HỆ THỐNG GIÁM SÁT MẮT THẦN
+# HỆ THỐNG GIÁM SÁT BY HUUTOANLOVEKHANHLINH
 # ==========================================
+WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK")
+MY_DISCORD_ID = "1476851246630699129" 
 
-# KHÔNG DÁN LINK TRỰC TIẾP VÀO ĐÂY NỮA
-WEBHOOK_URL = os.getenv("DISCORD_WEBHOOK")
-MY_DISCORD_ID = os.getenv("MY_DISCORD_ID") 
-
-# Cấu hình ID, Tên và Màu sắc riêng biệt
 TARGETS = {
-    "4256847258": {"name": "Sara/Thy", "color": 16738740},    # Màu Hồng
-    "7475107931": {"name": "nhinrb", "color": 3447003},      # Màu Xanh Dương
-    "3606074031": {"name": "Lam", "color": 15105570}         # Màu Cam
+    "4256847258": {"name": "Sara/Thy", "color": 16738740}, # Hồng
+    "7475107931": {"name": "nhinrb", "color": 3447003},   # Xanh Dương
+    "3606074031": {"name": "Lam", "color": 15105570}      # Cam
 }
 
 user_status = {uid: {"state": 0, "start_time": time.time(), "processing": False} for uid in TARGETS}
 
-# --- LỆNH RESET CHO RENDER ---
-app = Flask('')
-
-@app.route('/')
-def home(): 
-    return "Hệ thống Mắt Thần đang Online!"
-
-@app.route('/reset')
-def reset_memory():
-    global user_status
-    for uid in user_status:
-        user_status[uid] = {"state": 0, "start_time": time.time(), "processing": False}
-    return "✅ Đã reset toàn bộ trạng thái mục tiêu!"
-
-# ==========================================
-# HÀM TRỢ NĂNG
-# ==========================================
-def format_duration(seconds):
-    seconds = int(seconds)
-    h, m, s = seconds // 3600, (seconds % 3600) // 60, seconds % 60
-    res = ""
-    if h > 0: res += f"{h} giờ "
-    if m > 0 or h > 0: res += f"{m} phút "
-    res += f"{s} giây"
-    return res
-
 def get_avatar(user_id):
+    """Lấy ảnh khuôn mặt Roblox chuẩn xác nhất"""
     try:
         res = requests.get(f"https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds={user_id}&size=150x150&format=Png&isCircular=false", timeout=5).json()
-        return res['data'][0]['imageUrl']
+        return res['data']['imageUrl']
     except: return "https://i.imgur.com/vHqY7bE.png"
 
-def send_to_discord(title, desc, color, uid, is_ping=False):
-    # Nếu chưa cài Webhook trên Render, nó sẽ báo lỗi ra Console thay vì làm sập app
-    if not WEBHOOK_URL:
-        print("LỖI: Chưa cấu hình DISCORD_WEBHOOK trên Render!")
-        return
+def format_hms(seconds):
+    """Định dạng thời gian chơi chuyên nghiệp"""
+    h, m, s = int(seconds // 3600), int((seconds % 3600) // 60), int(seconds % 60)
+    return f"{h}h {m}m {s}s" if h > 0 else f"{m}m {s}s"
 
-    content = f"<@{MY_DISCORD_ID}> 🔔 **MỤC TIÊU VÀO TRẬN!**" if is_ping else ""
-    img_url = get_avatar(uid)
-    payload = {
-        "content": content,
-        "embeds": [{
-            "title": title,
-            "description": desc,
-            "color": color, 
-            "thumbnail": {"url": img_url},
-            "footer": {"text": f"Mắt Thần V I N H | {datetime.datetime.now().strftime('%H:%M')}"},
-            "timestamp": datetime.datetime.utcnow().isoformat()
-        }]
+def send_vinh_vip(uid, status_title, desc, color, is_ping=False):
+    if not WEBHOOK_URL: return
+    cfg = TARGETS[uid]
+    content = f"<@{MY_DISCORD_ID}>" if is_ping else ""
+    
+    # Thiết kế Embed theo chuẩn Aesthetic
+    embed = {
+        "author": {"name": cfg['name'], "icon_url": get_avatar(uid)},
+        "title": f"✨ {status_title}",
+        "description": f"**━━━━━━━━━━━━━━━━━━━━━━**\n{desc}\n**━━━━━━━━━━━━━━━━━━━━━━**",
+        "color": color,
+        "thumbnail": {"url": get_avatar(uid)},
+        "footer": {"text": "Monitoring by HuuToanloveKhanhLinh"},
+        "timestamp": datetime.now(timezone.utc).isoformat()
     }
-    try: requests.post(WEBHOOK_URL, json=payload, timeout=8)
+    try: requests.post(WEBHOOK_URL, json={"content": content, "embeds": [embed]}, timeout=8)
     except: pass
 
-# ==========================================
-# LOGIC GIÁM SÁT
-# ==========================================
 def monitor():
-    print("--- MONITORING SYSTEM ACTIVE (7S) ---")
+    print("--- SYSTEM AESTHETIC V.3 IS ACTIVE ---")
+    time.sleep(5)
     while True:
         try:
-            r = requests.post("https://presence.roblox.com/v1/presence/users", 
-                              json={"userIds": [int(k) for k in TARGETS.keys()]}, timeout=8).json()
-            
-            for u in r.get("userPresences", []):
-                uid = str(u.get("userId"))
-                curr = u.get("userPresenceType")
-                old = user_status[uid]["state"]
-                info = TARGETS[uid]
-                name = info["name"]
-                p_color = info["color"] 
+            r = requests.post("https://presence.roblox.com/v1/presence/users", json={"userIds":}, timeout=8).json()
+            for u in r.get("userPresences",):
+                uid, curr = str(u.get("userId")), u.get("userPresenceType")
+                old, name = user_status[uid]["state"], TARGETS[uid]["name"]
                 
-                if curr != old and not user_status[uid]["processing"]:
-                    user_status[uid]["processing"] = True
-                    now = time.time()
+                if curr!= old and not user_status[uid]["processing"]:
+                    user_status[uid]["processing"], now = True, time.time()
                     
-                    if curr == 2: # VÀO GAME
-                        game = u.get("lastLocation", "Trò chơi ẩn danh")
-                        send_to_discord(f"🎮 {name} - VÀO GAME", f"Phát hiện **{name}** đang chơi:\n🕹️ `{game}`", p_color, uid, True)
+                    if curr == 2: # IN GAME
+                        game = u.get("lastLocation", "Secret Place")
+                        link = f"\n> 🔗(https://www.roblox.com/games/{u.get('placeId')})" if u.get('placeId') else ""
+                        desc = f"> 🎮 **Status:** Playing\n> 📍 **Place:** `{game}`\n> ⏰ **Started:** <t:{int(now)}:R>{link}"
+                        send_vinh_vip(uid, "ĐANG TRONG TRẬN", desc, 5763719, True)
                     
-                    elif old == 2 and curr != 2: # THOÁT GAME
-                        time_str = format_duration(now - user_status[uid]["start_time"])
-                        msg = f"**{name}** vừa rời game.\n⏱ Thời gian đã chơi: `{time_str}`"
-                        send_to_discord(f"🔙 {name} - THOÁT GAME", msg, p_color, uid)
+                    elif old == 2: # OUT GAME
+                        duration = format_hms(now - user_status[uid]["start_time"])
+                        st_now = "Online (Menu)" if curr == 1 else "Offline"
+                        desc = f"> 🔙 **Action:** Left Server\n> 📝 **State:** `{st_now}`\n> ⏱️ **Duration:** `{duration}`"
+                        send_vinh_vip(uid, "VỪA RỜI GAME", desc, 16705372)
                         
                     elif curr == 1 and old == 0: # ONLINE
-                        send_to_discord(f"🟢 {name} - ONLINE", f"**{name}** vừa xuất hiện trên Roblox.", p_color, uid)
+                        send_vinh_vip(uid, "TRỰC TUYẾN", f"> 🔓 **Action:** Logged In\n> ⏰ **Time:** <t:{int(now)}:R>", TARGETS[uid]["color"])
                         
                     elif curr == 0: # OFFLINE
-                        send_to_discord(f"🌑 {name} - OFFLINE", f"**{name}** đã thoát hẳn hệ thống.", p_color, uid)
-                    
+                        send_vinh_vip(uid, "NGOẠI TUYẾN", f"> 🌑 **Action:** Disconnected\n> ⏰ **Last seen:** <t:{int(now)}:R>", 15548997)
+
                     user_status[uid]["state"], user_status[uid]["start_time"], user_status[uid]["processing"] = curr, now, False
-        except:
-            for uid in user_status: user_status[uid]["processing"] = False
+        except: pass
         time.sleep(7)
+
+app = Flask('')
+@app.route('/')
+def h(): return f"System Active - {datetime.now()}"
 
 if __name__ == "__main__":
     threading.Thread(target=monitor, daemon=True).start()
-    # Port 10000 là port mặc định của Render
-    port = int(os.environ.get("PORT", 10000))
-    app.run(host='0.0.0.0', port=port)
-    
+    app.run(host='0.0.0.0', port=int(os.environ.get("PORT", 10000)))
